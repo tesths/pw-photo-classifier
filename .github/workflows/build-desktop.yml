@@ -34,10 +34,11 @@ jobs:
           ~/.local/bin/nsh --version
 
       - name: Download face models (from repo release)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p assets/models/buffalo_l
-          curl -fL -o assets/models/buffalo_l/det_10g.onnx https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/det_10g.onnx
-          curl -fL -o assets/models/buffalo_l/w600k_r50.onnx https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/w600k_r50.onnx
+          gh release download models-v1 --repo ${{ github.repository }} --pattern "*.onnx" --dir assets/models/buffalo_l --clobber
           ls -la assets/models/buffalo_l/
 
       - name: Build macOS app
@@ -93,11 +94,12 @@ jobs:
 
       - name: Download face models (from repo release)
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $dst = "assets/models/buffalo_l"
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/det_10g.onnx" -OutFile "$dst/det_10g.onnx"
-          Invoke-WebRequest -Uri "https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/w600k_r50.onnx" -OutFile "$dst/w600k_r50.onnx"
+          gh release download models-v1 --repo ${{ github.repository }} --pattern "*.onnx" --dir $dst --clobber
           Get-ChildItem $dst
 
       - name: Build Windows app
