@@ -42,6 +42,10 @@ jobs:
           cp "$SRC/det_500m.onnx" "$SRC/w600k_mbf.onnx" assets/models/buffalo_s/
           ls -la assets/models/buffalo_s/
 
+      - name: Engine smoke test (cargo, no GUI)
+        run: |
+          cargo run --release --bin engine_test -- ci-test-photos
+
       - name: Build macOS app
         run: |
           export PATH="$HOME/.local/bin:$PATH"
