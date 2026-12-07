@@ -155,6 +155,12 @@ jobs:
           name: 班级照片分类器-Windows
           path: dist/windows
 
+      - name: Rename artifacts to ASCII names
+        run: |
+          cd dist/macos && for f in *.zip; do mv "$f" "class-photo-sorter-macOS.zip"; done; cd ../..
+          cd dist/windows && for f in *.zip; do mv "$f" "class-photo-sorter-Windows.zip"; done; cd ../..
+          find dist -type f
+
       - name: Publish Release
         uses: softprops/action-gh-release@v2
         with:
@@ -174,7 +180,7 @@ jobs:
             - 首次打开若被系统拦截：macOS 右键→打开；Windows「更多信息→仍要运行」。
             - 儿童脸相似度高，分组后请人工看一遍再导出。
           files: |
-            dist/macos/班级照片分类器-macOS.zip
-            dist/windows/班级照片分类器-Windows.zip
+            dist/macos/class-photo-sorter-macOS.zip
+            dist/windows/class-photo-sorter-Windows.zip
           draft: false
           prerelease: false
