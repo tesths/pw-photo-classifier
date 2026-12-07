@@ -66,12 +66,15 @@ fn make_store() -> Store {
 #[component]
 pub fn App() -> impl IntoElement {
     let store = make_store();
-    // 开发/自动化：若设置了 AUTO_DIR，则启动后自动分类该目录
+    // 开发/自动化：若设置了 AUTO_DIR，延迟到正确的反应式上下文中自动分类
     if let Ok(dir) = std::env::var("AUTO_DIR") {
-        if !dir.is_empty() && !store.engine_ready.get_untracked() {
-            store.engine_ready.set(true);
-            store.folder.set(SharedString::from(dir));
-            start_classify(store);
+        if !dir.is_empty() {
+            spawn(async move {
+                // 等首帧挂载后再触发，避免在组件体里写信号
+                timer(std::time::Duration::from_millis(300)).await;
+                store.folder.set(SharedString::from(dir));
+                start_classify(store);
+            });
         }
     }
     let content = move || {

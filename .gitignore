@@ -2,12 +2,14 @@
 /target/
 .nsh/
 
-# 人脸模型（182MB，CI 里自动下载，不进仓库）
-/assets/models/
+# 人脸模型：仓库内嵌 buffalo_s.zip（15MB，含模型），构建脚本会解压它
+# 但解压出来的 .onnx 不单独提交（构建时从 zip 解压）
+/assets/models/buffalo_s/
 
 # 导出/测试产物
 导出结果/
 *.zip
+!/assets/models/buffalo_s.zip
 
 # 系统和编辑器
 .DS_Store
