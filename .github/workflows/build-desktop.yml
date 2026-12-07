@@ -33,13 +33,11 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           ~/.local/bin/nsh --version
 
-      - name: Download face models (buffalo_l)
+      - name: Download face models (from repo release)
         run: |
           mkdir -p assets/models/buffalo_l
-          curl -L -o /tmp/buffalo_l.zip https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip
-          unzip -o /tmp/buffalo_l.zip -d /tmp/buffalo_extract
-          cp /tmp/buffalo_extract/buffalo_l/det_10g.onnx assets/models/buffalo_l/
-          cp /tmp/buffalo_extract/buffalo_l/w600k_r50.onnx assets/models/buffalo_l/
+          curl -fL -o assets/models/buffalo_l/det_10g.onnx https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/det_10g.onnx
+          curl -fL -o assets/models/buffalo_l/w600k_r50.onnx https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/w600k_r50.onnx
           ls -la assets/models/buffalo_l/
 
       - name: Build macOS app
@@ -93,16 +91,13 @@ jobs:
           $env:PATH = "$nshBin;$env:PATH"
           nsh --version
 
-      - name: Download face models (buffalo_l)
+      - name: Download face models (from repo release)
         shell: pwsh
         run: |
           $dst = "assets/models/buffalo_l"
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          $zip = "$env:RUNNER_TEMP/buffalo_l.zip"
-          Invoke-WebRequest -Uri "https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip" -OutFile $zip
-          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/buffalo_extract" -Force
-          Copy-Item "$env:RUNNER_TEMP/buffalo_extract/buffalo_l/det_10g.onnx" $dst -Force
-          Copy-Item "$env:RUNNER_TEMP/buffalo_extract/buffalo_l/w600k_r50.onnx" $dst -Force
+          Invoke-WebRequest -Uri "https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/det_10g.onnx" -OutFile "$dst/det_10g.onnx"
+          Invoke-WebRequest -Uri "https://github.com/tesths/pw-photo-classifier/releases/download/models-v1/w600k_r50.onnx" -OutFile "$dst/w600k_r50.onnx"
           Get-ChildItem $dst
 
       - name: Build Windows app
