@@ -57,6 +57,28 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$APP" "班级照片分类器-macOS.zip"
           ls -la "班级照片分类器-macOS.zip"
 
+      - name: Smoke test (verify buffalo_s grouping)
+        run: |
+          APP=".nsh/out/班级照片分类器.app/Contents/MacOS/App"
+          rm -rf /tmp/smoke_out
+          AUTO_DIR="$GITHUB_WORKSPACE/ci-test-photos" AUTO_EXPORT=/tmp/smoke_out "$APP" &
+          APP_PID=$!
+          # 等待导出出现（最多 60 秒）
+          for i in $(seq 1 60); do
+            if [ -d /tmp/smoke_out ] && [ "$(find /tmp/smoke_out -type f 2>/dev/null | wc -l)" -ge 9 ]; then break; fi
+            sleep 2
+          done
+          kill $APP_PID 2>/dev/null || true
+          echo "=== 分组结果 ==="
+          ls /tmp/smoke_out 2>/dev/null
+          echo "文件总数: $(find /tmp/smoke_out -type f 2>/dev/null | wc -l)"
+          GROUPS=$(find /tmp/smoke_out -maxdepth 1 -type d 2>/dev/null | grep -v smoke_out | wc -l)
+          echo "分组数: $GROUPS"
+          # 断言：应分成 2 组，共 10 个文件（含合影进两组）
+          test "$GROUPS" -eq 2 || { echo "❌ 分组数不对: 期望2 实际$GROUPS"; exit 1; }
+          test "$(find /tmp/smoke_out -type f | wc -l)" -ge 9 || { echo "❌ 文件数不足"; exit 1; }
+          echo "✅ 冒烟测试通过：buffalo_s 分组正确"
+
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
