@@ -27,7 +27,10 @@ mod macos {
 
     /// 用系统自带的 sips 把 HEIC 转成临时 PNG，再用 image 解码。sips 稳定支持 HEIC。
     pub fn decode(path: &Path) -> Option<RgbImage> {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         let tmp = std::env::temp_dir().join(format!("ps_heic_{}_{}.png", std::process::id(), nanos));
         let status = std::process::Command::new("/usr/bin/sips")
             .args(["-s", "format", "png", path.to_str()?, "--out", tmp.to_str()?])
@@ -50,13 +53,18 @@ mod windows_impl {
     use super::RgbImage;
     use std::path::Path;
 
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::GENERIC_READ;
+    use windows::Win32::Graphics::Imaging::{
+        CLSID_WICImagingFactory, IWICImagingFactory, WICBitmapDitherTypeNone,
+        WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand, GUID_WICPixelFormat24bppBGR,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+    };
+
     /// 用 WIC 解码 HEIC（Windows 10/11 自带 HEIF 解码器，可能需装 HEIF 图像扩展）。
     pub fn decode(path: &Path) -> Option<RgbImage> {
-        use windows::core::HSTRING;
-        use windows::Win32::Foundation::GENERIC_READ;
-        use windows::Win32::Graphics::Imaging::*;
-        use windows::Win32::System::Com::*;
-
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let factory: IWICImagingFactory =

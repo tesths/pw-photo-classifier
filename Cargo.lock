@@ -2480,6 +2480,7 @@ dependencies = [
  "nsh-platform-windows",
  "ort",
  "rayon",
+ "windows",
 ]
 
 [[package]]
