@@ -1,7 +1,7 @@
-name: Build Windows App
+name: Build Desktop Apps
 
-# 在 GitHub 的 Windows 机器上云端构建「班级照片分类器」Windows 版。
-# 触发：仓库 Actions 页面手动点 "Run workflow"，或推送 v* 标签。
+# 在 GitHub 云端构建「班级照片分类器」的 macOS 与 Windows 版本。
+# 触发：Actions 页面手动 Run workflow，或推送 v* 标签。
 on:
   workflow_dispatch:
   push:
@@ -9,12 +9,65 @@ on:
       - 'v*'
 
 jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install nsh (pin 0.7.2)
+        run: |
+          export NSH_VERSION=0.7.2
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          ~/.local/bin/nsh --version
+
+      - name: Download face models (buffalo_l)
+        run: |
+          mkdir -p assets/models/buffalo_l
+          curl -L -o /tmp/buffalo_l.zip https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip
+          unzip -o /tmp/buffalo_l.zip -d /tmp/buffalo_extract
+          cp /tmp/buffalo_extract/buffalo_l/det_10g.onnx assets/models/buffalo_l/
+          cp /tmp/buffalo_extract/buffalo_l/w600k_r50.onnx assets/models/buffalo_l/
+          ls -la assets/models/buffalo_l/
+
+      - name: Build macOS app
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nsh package --target macos --icon icon.png
+
+      - name: Copy models into .app and sign
+        run: |
+          APP=".nsh/out/班级照片分类器.app"
+          rm -rf "$APP/Contents/Resources/assets"
+          mkdir -p "$APP/Contents/Resources/assets/models/buffalo_l"
+          cp assets/models/buffalo_l/*.onnx "$APP/Contents/Resources/assets/models/buffalo_l/"
+          codesign --force --deep --sign - "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "班级照片分类器-macOS.zip"
+          ls -la "班级照片分类器-macOS.zip"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 班级照片分类器-macOS
+          path: 班级照片分类器-macOS.zip
+          retention-days: 30
+
   build-windows:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Rust (MSVC)
         uses: dtolnay/rust-toolchain@stable
@@ -30,7 +83,7 @@ jobs:
             target
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
-      - name: Install nsh (pin 0.7.2 to match the project)
+      - name: Install nsh (pin 0.7.2)
         shell: pwsh
         run: |
           $env:NSH_VERSION = "0.7.2"
@@ -40,7 +93,7 @@ jobs:
           $env:PATH = "$nshBin;$env:PATH"
           nsh --version
 
-      - name: Download face models (buffalo_l from InsightFace)
+      - name: Download face models (buffalo_l)
         shell: pwsh
         run: |
           $dst = "assets/models/buffalo_l"
@@ -59,7 +112,6 @@ jobs:
       - name: Copy models into the package
         shell: pwsh
         run: |
-          # 找到 nsh package 生成的应用目录（含 .exe 的目录），把模型拷进它的 assets
           Get-ChildItem ".nsh/out" -Directory -Recurse | ForEach-Object {
             if (Get-ChildItem $_.FullName -Filter *.exe -ErrorAction SilentlyContinue) {
               $target = Join-Path $_.FullName "assets/models/buffalo_l"
@@ -79,7 +131,7 @@ jobs:
           Compress-Archive -Path "$($appDir.FullName)/*" -DestinationPath "班级照片分类器-Windows.zip" -Force
           Get-Item "班级照片分类器-Windows.zip" | Select-Object Name, Length
 
-      - name: Upload artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: 班级照片分类器-Windows
