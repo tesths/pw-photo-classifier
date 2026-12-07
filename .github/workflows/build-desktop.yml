@@ -33,13 +33,14 @@ jobs:
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           ~/.local/bin/nsh --version
 
-      - name: Download face models (from repo release)
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Download face models (buffalo_s, ~26MB)
         run: |
-          mkdir -p assets/models/buffalo_l
-          gh release download models-v1 --repo ${{ github.repository }} --pattern "*.onnx" --dir assets/models/buffalo_l --clobber
-          ls -la assets/models/buffalo_l/
+          mkdir -p assets/models/buffalo_s
+          curl -fL --retry 5 --retry-delay 3 -o /tmp/buffalo_s.zip https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_s.zip
+          unzip -o /tmp/buffalo_s.zip -d /tmp/buffalo_s_extract
+          SRC=$(find /tmp/buffalo_s_extract -name det_500m.onnx | head -1 | xargs dirname)
+          cp "$SRC/det_500m.onnx" "$SRC/w600k_mbf.onnx" assets/models/buffalo_s/
+          ls -la assets/models/buffalo_s/
 
       - name: Build macOS app
         run: |
@@ -50,8 +51,8 @@ jobs:
         run: |
           APP=".nsh/out/班级照片分类器.app"
           rm -rf "$APP/Contents/Resources/assets"
-          mkdir -p "$APP/Contents/Resources/assets/models/buffalo_l"
-          cp assets/models/buffalo_l/*.onnx "$APP/Contents/Resources/assets/models/buffalo_l/"
+          mkdir -p "$APP/Contents/Resources/assets/models/buffalo_s"
+          cp assets/models/buffalo_s/*.onnx "$APP/Contents/Resources/assets/models/buffalo_s/"
           codesign --force --deep --sign - "$APP"
           ditto -c -k --sequesterRsrc --keepParent "$APP" "班级照片分类器-macOS.zip"
           ls -la "班级照片分类器-macOS.zip"
@@ -92,14 +93,17 @@ jobs:
           $env:PATH = "$nshBin;$env:PATH"
           nsh --version
 
-      - name: Download face models (from repo release)
+      - name: Download face models (buffalo_s, ~26MB)
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          $dst = "assets/models/buffalo_l"
+          $dst = "assets/models/buffalo_s"
           New-Item -ItemType Directory -Force -Path $dst | Out-Null
-          gh release download models-v1 --repo ${{ github.repository }} --pattern "*.onnx" --dir $dst --clobber
+          $zip = "$env:RUNNER_TEMP/buffalo_s.zip"
+          Invoke-WebRequest -Uri "https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_s.zip" -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 3
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/buffalo_s_extract" -Force
+          $src = (Get-ChildItem "$env:RUNNER_TEMP/buffalo_s_extract" -Recurse -Filter det_500m.onnx | Select-Object -First 1).DirectoryName
+          Copy-Item (Join-Path $src "det_500m.onnx") $dst -Force
+          Copy-Item (Join-Path $src "w600k_mbf.onnx") $dst -Force
           Get-ChildItem $dst
 
       - name: Build Windows app
@@ -111,9 +115,9 @@ jobs:
         run: |
           Get-ChildItem ".nsh/out" -Directory -Recurse | ForEach-Object {
             if (Get-ChildItem $_.FullName -Filter *.exe -ErrorAction SilentlyContinue) {
-              $target = Join-Path $_.FullName "assets/models/buffalo_l"
+              $target = Join-Path $_.FullName "assets/models/buffalo_s"
               New-Item -ItemType Directory -Force -Path $target | Out-Null
-              Copy-Item "assets/models/buffalo_l/*.onnx" $target -Force
+              Copy-Item "assets/models/buffalo_s/*.onnx" $target -Force
               Write-Host "Models copied to $($_.FullName)"
             }
           }

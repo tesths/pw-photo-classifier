@@ -31,14 +31,13 @@ pub struct Engine {
 impl Engine {
     pub fn load(model_dir: &Path) -> Result<Self, String> {
         let env = ort::init().with_name("face-engine").with_telemetry(false).build().map_err(|e| e.to_string())?;
-        let det_path = model_dir.join("det_10g.onnx");
-        let rec_path = model_dir.join("w600k_r50.onnx");
-        if !det_path.exists() {
-            return Err(format!("缺少检测模型: {}", det_path.display()));
-        }
-        if !rec_path.exists() {
-            return Err(format!("缺少识别模型: {}", rec_path.display()));
-        }
+        // 自动探测：优先小模型 buffalo_s（约 26MB），其次大模型 buffalo_l（约 190MB）
+        let det_path = ["det_500m.onnx", "det_10g.onnx"].iter()
+            .map(|n| model_dir.join(n)).find(|p| p.exists())
+            .ok_or_else(|| format!("缺少检测模型（det_500m.onnx 或 det_10g.onnx），目录: {}", model_dir.display()))?;
+        let rec_path = ["w600k_mbf.onnx", "w600k_r50.onnx"].iter()
+            .map(|n| model_dir.join(n)).find(|p| p.exists())
+            .ok_or_else(|| format!("缺少识别模型（w600k_mbf.onnx 或 w600k_r50.onnx），目录: {}", model_dir.display()))?;
         let det = Session::builder(&env)
             .map_err(|e| e.to_string())?
             .with_intra_threads(4)

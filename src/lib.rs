@@ -333,17 +333,27 @@ fn start_classify(store: Store) {
     spawn(async move {
         // 在后台线程加载引擎+分类，避免卡界面
         let task = background(async move {
-            let engine = match Engine::load(&model_dir) {
-                Ok(e) => e,
-                Err(e) => return Err(format!("模型加载失败：{e}")),
-            };
-            let dir2 = dir.clone();
-            let res = engine::classify(&engine, std::path::Path::new(&dir2), |stage, d, t| {
-                // 通过信号更新进度（信号是 Send 吗？background 里不能用信号）
-                // 这里只记录，界面进度通过下面的粗粒度更新
-                let _ = (stage, d, t);
-            });
-            res
+            diag_log(&format!("开始加载模型, model_dir={:?}", model_dir));
+            // catch_unwind 兜底：即便底层 panic（如 ONNX 运行时问题），也转成错误显示，而非静默卡住
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let engine = Engine::load(&model_dir)?;
+                diag_log("模型加载成功");
+                let res = engine::classify(&engine, std::path::Path::new(&dir), |stage, d, t| {
+                    let _ = (stage, d, t);
+                });
+                res
+            }));
+            match outcome {
+                Ok(r) => {
+                    if let Err(e) = &r { diag_log(&format!("分类失败: {e}")); } else { diag_log("分类完成"); }
+                    r
+                }
+                Err(p) => {
+                    let msg = panic_msg(p);
+                    diag_log(&format!("PANIC: {msg}"));
+                    Err(format!("程序内部错误：{msg}"))
+                }
+            }
         }).await;
 
         // 简化的进度：先在前面显示"加载中"，结果回来再切结果
@@ -408,6 +418,28 @@ fn default_export_dir(folder: &str) -> String {
     let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "照片".into());
     let parent = p.parent().map(|s| s.to_path_buf()).unwrap_or_else(|| p.clone());
     parent.join(format!("{}_分类结果", name)).to_string_lossy().to_string()
+}
+
+/// 把诊断信息追加写入日志文件（dataDir/photo-sorter.log），供 Windows 排查用
+fn panic_msg(p: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = p.downcast_ref::<&str>() { s.to_string() }
+    else if let Some(s) = p.downcast_ref::<String>() { s.clone() }
+    else { "未知错误".to_string() }
+}
+
+fn diag_log(msg: &str) {
+    let line = format!("[{}] {}\n", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), msg);
+    let _ = std::fs::OpenOptions::new().create(true).append(true)
+        .open(log_path()).and_then(|mut f| std::io::Write::write_all(&mut f, line.as_bytes()));
+}
+
+fn log_path() -> PathBuf {
+    if let Some(d) = data_dir() {
+        let _ = std::fs::create_dir_all(&d);
+        d.join("photo-sorter.log")
+    } else {
+        std::env::temp_dir().join("photo-sorter.log")
+    }
 }
 
 fn model_dir() -> PathBuf {

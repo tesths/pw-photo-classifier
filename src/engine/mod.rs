@@ -1,5 +1,6 @@
 //! 人脸引擎的统一入口：扫描目录、提取特征、聚类、组织结果。
 pub mod cluster;
+pub mod heic;
 pub mod face;
 
 use std::path::{Path, PathBuf};
@@ -54,7 +55,17 @@ pub fn list_images(dir: &Path) -> Vec<PathBuf> {
 
 /// 加载图片（含 HEIC 支持通过 image crate 的 feature，失败返回 None）
 pub fn load_image(path: &Path) -> Option<image::DynamicImage> {
-    image::open(path).ok()
+    // 普通格式走 image crate；HEIC/HEIF 走平台原生解码
+    if let Ok(img) = image::open(path) {
+        return Some(img);
+    }
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
+    if ext == "heic" || ext == "heif" {
+        if let Some(rgb) = heic::decode_heic(path) {
+            return Some(image::DynamicImage::ImageRgb8(rgb));
+        }
+    }
+    None
 }
 
 /// 扫描并分类。progress 回调 (阶段, 已完成, 总数)。
