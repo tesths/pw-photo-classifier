@@ -1,0 +1,87 @@
+name: Build Windows App
+
+# 在 GitHub 的 Windows 机器上云端构建「班级照片分类器」Windows 版。
+# 触发：仓库 Actions 页面手动点 "Run workflow"，或推送 v* 标签。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install nsh (pin 0.7.2 to match the project)
+        shell: pwsh
+        run: |
+          $env:NSH_VERSION = "0.7.2"
+          irm https://nsh.dev/install.ps1 | iex
+          $nshBin = Join-Path $env:LOCALAPPDATA 'nsh\bin'
+          $nshBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          $env:PATH = "$nshBin;$env:PATH"
+          nsh --version
+
+      - name: Download face models (buffalo_l from InsightFace)
+        shell: pwsh
+        run: |
+          $dst = "assets/models/buffalo_l"
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          $zip = "$env:RUNNER_TEMP/buffalo_l.zip"
+          Invoke-WebRequest -Uri "https://github.com/deepinsight/insightface/releases/download/model-zoo/buffalo_l.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP/buffalo_extract" -Force
+          Copy-Item "$env:RUNNER_TEMP/buffalo_extract/buffalo_l/det_10g.onnx" $dst -Force
+          Copy-Item "$env:RUNNER_TEMP/buffalo_extract/buffalo_l/w600k_r50.onnx" $dst -Force
+          Get-ChildItem $dst
+
+      - name: Build Windows app
+        shell: pwsh
+        run: nsh package --target windows --icon icon.png
+
+      - name: Copy models into the package
+        shell: pwsh
+        run: |
+          # 找到 nsh package 生成的应用目录（含 .exe 的目录），把模型拷进它的 assets
+          Get-ChildItem ".nsh/out" -Directory -Recurse | ForEach-Object {
+            if (Get-ChildItem $_.FullName -Filter *.exe -ErrorAction SilentlyContinue) {
+              $target = Join-Path $_.FullName "assets/models/buffalo_l"
+              New-Item -ItemType Directory -Force -Path $target | Out-Null
+              Copy-Item "assets/models/buffalo_l/*.onnx" $target -Force
+              Write-Host "Models copied to $($_.FullName)"
+            }
+          }
+
+      - name: Zip the package
+        shell: pwsh
+        run: |
+          $appDir = Get-ChildItem ".nsh/out" -Directory -Recurse | Where-Object {
+            Get-ChildItem $_.FullName -Filter *.exe -ErrorAction SilentlyContinue
+          } | Select-Object -First 1
+          Write-Host "App dir: $($appDir.FullName)"
+          Compress-Archive -Path "$($appDir.FullName)/*" -DestinationPath "班级照片分类器-Windows.zip" -Force
+          Get-Item "班级照片分类器-Windows.zip" | Select-Object Name, Length
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 班级照片分类器-Windows
+          path: 班级照片分类器-Windows.zip
+          retention-days: 30

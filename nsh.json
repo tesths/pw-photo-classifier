@@ -1,0 +1,50 @@
+{
+  "name": "班级照片分类器",
+  "id": "com.classphotos.sorter",
+  "version": "1.0.0",
+  "build": 1,
+  "rust": ".",
+  "root": "App",
+  "theme": "theme.json",
+  "appearance": "system",
+  "window": {
+    "title": "班级照片分类器",
+    "defaultSize": {
+      "width": 1080,
+      "height": 760
+    },
+    "minSize": {
+      "width": 820,
+      "height": 600
+    }
+  },
+  "capabilities": {
+    "fs": {
+      "read": [
+        "${homeDir}",
+        "${pluginDir}",
+        "${dataDir}",
+        "/Users",
+        "/Volumes",
+        "/private",
+        "/tmp",
+        "/var"
+      ],
+      "write": [
+        "${homeDir}/Desktop",
+        "${homeDir}/Documents",
+        "${homeDir}/Downloads",
+        "${dataDir}"
+      ]
+    },
+    "application": true,
+    "windows": {
+      "kinds": [
+        "normal",
+        "dialog",
+        "panel"
+      ],
+      "max": 4
+    }
+  }
+}

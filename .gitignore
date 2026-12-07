@@ -1,0 +1,16 @@
+# 编译产物
+/target/
+.nsh/
+
+# 人脸模型（182MB，CI 里自动下载，不进仓库）
+/assets/models/
+
+# 导出/测试产物
+导出结果/
+*.zip
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
